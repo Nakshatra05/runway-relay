@@ -25,6 +25,25 @@ test('landing to workspace to practice settlement', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('landing walkthrough, on-chain evidence, and FAQ work on every layout', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Walk through a top-up' }).click();
+  const walkthrough = page.getByRole('group', { name: 'Walkthrough stage' });
+  const check = walkthrough.getByRole('button', { name: 'Check the reserve' });
+  const review = walkthrough.getByRole('button', { name: 'Review the top-up' });
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await review.focus();
+  await page.keyboard.press('Enter');
+  await expect(review).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('0.5098 WETH', { exact: true })).toBeVisible();
+  await walkthrough.getByRole('button', { name: 'Confirm settlement' }).click();
+  await expect(page.getByRole('heading', { name: 'Verify that funds arrived.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Authorized top-up/ })).toHaveAttribute('href', /^https:\/\/sepolia\.etherscan\.io\/tx\/0x[0-9a-f]+$/i);
+  await page.getByText('What can the AI advisory see and do?', { exact: true }).click();
+  await expect(page.getByText(/The advisory uses the testnet reserve balance/)).toBeVisible();
+  await expectFits(page);
+});
+
 test('settings validation, empty review, and declined proposal', async ({ page }) => {
   await page.goto('/app');
   await page.getByRole('button', { name: 'Approvals' }).click();
@@ -53,6 +72,9 @@ test('Sepolia balances and real quote are readable without a wallet', async ({ p
   await page.getByRole('button', { name: 'Run reserve check' }).click();
   await expect(page.getByRole('status').first()).toBeVisible();
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+  if (process.env.RELAY_REQUIRE_ADVISORY === 'true') {
+    await expect(page.getByText(/Agent review · (routine|priority)/)).toBeVisible();
+  }
   if (Number(data.snapshot.usdc) < 5) {
     await page.getByRole('button', { name: 'Review proposal' }).click();
     await page.getByRole('button', { name: 'Connect wallet and sign' }).click();

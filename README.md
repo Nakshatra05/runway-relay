@@ -70,6 +70,7 @@ Open `http://localhost:3000`. On Windows PowerShell, use `Copy-Item .env.example
 | `SEPOLIA_RELAY_PRIVATE_KEY` | Server secret or ignored local environment | Funded testnet broadcaster matching the account’s on-chain role. |
 | `RELAY_REQUEST_SECRET` | Server secret or ignored local environment | Random secret of at least 32 characters for authenticating prepared approval packets. |
 | `RELAY_AI_MODEL` | Optional server environment | Vercel AI Gateway model identifier for the advisory step. On Vercel it uses project OIDC when available. |
+| `AI_GATEWAY_API_KEY` | Optional server secret | Gateway credential for a verified Vercel team. Takes precedence over project OIDC. Configure it only in Vercel or an ignored local environment. |
 | `OWNER_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY`, `RECOVERY_PRIVATE_KEY` | Local operator process only | Separate fresh Sepolia accounts for deploying and verifying a governed account. |
 | `RELAY_DEPLOYMENT_FILE` | Optional local operator environment | Output path for public deployment metadata. Defaults to `deployments/sepolia.json`. |
 
@@ -104,5 +105,6 @@ Import the Git repository into a Vercel Next.js project. Configure the broadcast
 - The hosted broadcaster is limited to the configured treasury and swap route. The owner must sign for each operation. The smart account's signed nonce prevents replayed transfers, and the WETH allowance is bounded.
 - Quotes use testnet liquidity. Policy values are checked before a proposal is prepared, and Uniswap enforces the signed input limit during the transaction.
 - With `RELAY_AI_MODEL` configured, the advisory step uses Vercel AI Gateway to explain the bounded proposal and suggest a review priority. It receives public testnet amounts and has no wallet or execution tools. The deterministic funding workflow remains available during model outages.
+- Vercel may require team billing verification before serving Gateway requests. The runtime logs record a sanitized status for advisory failures. Set `RELAY_REQUIRE_ADVISORY=true` during the hosted browser smoke suite to require a rendered advisory for a Sepolia proposal.
 
 Licensed under MIT. See [LICENSE](LICENSE).
