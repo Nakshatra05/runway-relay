@@ -1,0 +1,60 @@
+'use client';
+
+import { useState } from 'react';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import type { Hex } from 'viem';
+import { type Deployment, type Proposal } from '@/lib/treasury';
+
+type BrowserWallet = { request: (request: { method: string; params?: unknown[] }) => Promise<unknown> };
+export type PendingApproval = { hash: Hex; expectedUSDC: string };
+type ApprovalPhase = 'idle' | 'connecting' | 'signing' | 'submitting';
+
+async function relay<T>(path: string, payload?: unknown): Promise<T> {
+  const response = await fetch(`/api/relay${path}`, payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : undefined);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || 'The broadcaster could not complete the request.');
+  return body as T;
+}
+
+export function ApprovalActions({ proposal, deployment, onBroadcast }: { proposal: Proposal; deployment: Deployment; onBroadcast: (approval: PendingApproval) => void }) {
+  const [phase, setPhase] = useState<ApprovalPhase>('idle');
+  const [message, setMessage] = useState('');
+
+  async function approve() {
+    setMessage('');
+    const provider = (window as Window & { ethereum?: BrowserWallet }).ethereum;
+    if (!provider) { setMessage('Open the workspace in an Ethereum wallet browser to sign.'); return; }
+    if (proposal.expiresAt <= Date.now()) { setMessage('This quote expired. Run another reserve check.'); return; }
+
+    setPhase('connecting');
+    try {
+      const accounts = await provider.request({ method: 'eth_requestAccounts' }) as string[];
+      if (!accounts[0] || accounts[0].toLowerCase() !== deployment.owner?.toLowerCase()) throw new Error('Connect the configured treasury owner wallet to approve this proposal.');
+      const chain = await provider.request({ method: 'eth_chainId' });
+      if (String(chain).toLowerCase() !== '0xaa36a7') {
+        await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] });
+      }
+      const result = await relay<{ owner: string; packet: string; typedData: string }>('', { action: 'prepare', amountOut: proposal.amountOut, maxIn: proposal.maxIn, target: proposal.target, expiresAt: proposal.expiresAt });
+      if (result.owner.toLowerCase() !== accounts[0].toLowerCase()) throw new Error('This approval belongs to a different wallet.');
+      setPhase('signing');
+      const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [accounts[0], result.typedData] });
+      if (typeof signature !== 'string') throw new Error('The wallet returned no signature.');
+      setPhase('submitting');
+      const accepted = await relay<PendingApproval>('', { action: 'broadcast', signature, packet: result.packet });
+      onBroadcast(accepted);
+    } catch (error) {
+      setPhase('idle');
+      const rejected = typeof error === 'object' && error !== null && 'code' in error && error.code === 4001;
+      setMessage(rejected ? 'The wallet request was declined. No transaction was submitted.' : (error instanceof Error ? error.message : 'Could not complete this approval.'));
+    }
+  }
+
+  if (!deployment.treasury || !deployment.owner) return <p>Quotes are available for this account. Signing requires the configured governed treasury.</p>;
+
+  const inFlight = phase !== 'idle';
+  const actionLabel = { idle: 'Connect wallet and sign', connecting: 'Connecting wallet…', signing: 'Awaiting signature…', submitting: 'Broadcasting…' }[phase];
+  return <div className="approval-actions">
+    <button className="button button-yellow" onClick={approve} disabled={inFlight}><ShieldCheck size={16} /> {actionLabel}</button>
+    {message && <div className="review-status notice-error" role="status">{message}</div>}
+  </div>;
+}
