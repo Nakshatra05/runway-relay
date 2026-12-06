@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { Hex } from 'viem';
 import { type Deployment, type Proposal } from '@/lib/treasury';
@@ -16,9 +16,20 @@ async function relay<T>(path: string, payload?: unknown): Promise<T> {
   return body as T;
 }
 
-export function ApprovalActions({ proposal, deployment, onBroadcast }: { proposal: Proposal; deployment: Deployment; onBroadcast: (approval: PendingApproval) => void }) {
+export function ApprovalActions({ proposal, deployment, onBroadcast, onBusyChange }: {
+  proposal: Proposal;
+  deployment: Deployment;
+  onBroadcast: (approval: PendingApproval) => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
   const [phase, setPhase] = useState<ApprovalPhase>('idle');
   const [message, setMessage] = useState('');
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   async function approve() {
     setMessage('');
@@ -26,6 +37,7 @@ export function ApprovalActions({ proposal, deployment, onBroadcast }: { proposa
     if (!provider) { setMessage('Open the workspace in an Ethereum wallet browser to sign.'); return; }
     if (proposal.expiresAt <= Date.now()) { setMessage('This quote expired. Run another reserve check.'); return; }
 
+    onBusyChange(true);
     setPhase('connecting');
     try {
       const accounts = await provider.request({ method: 'eth_requestAccounts' }) as string[];
@@ -36,9 +48,11 @@ export function ApprovalActions({ proposal, deployment, onBroadcast }: { proposa
       }
       const result = await relay<{ owner: string; packet: string; typedData: string }>('', { action: 'prepare', amountOut: proposal.amountOut, maxIn: proposal.maxIn, target: proposal.target, expiresAt: proposal.expiresAt });
       if (result.owner.toLowerCase() !== accounts[0].toLowerCase()) throw new Error('This approval belongs to a different wallet.');
+      if (!mounted.current) return;
       setPhase('signing');
       const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [accounts[0], result.typedData] });
       if (typeof signature !== 'string') throw new Error('The wallet returned no signature.');
+      if (!mounted.current) return;
       setPhase('submitting');
       const accepted = await relay<PendingApproval>('', { action: 'broadcast', signature, packet: result.packet });
       onBroadcast(accepted);
@@ -46,6 +60,8 @@ export function ApprovalActions({ proposal, deployment, onBroadcast }: { proposa
       setPhase('idle');
       const rejected = typeof error === 'object' && error !== null && 'code' in error && error.code === 4001;
       setMessage(rejected ? 'The wallet request was declined. No transaction was submitted.' : (error instanceof Error ? error.message : 'Could not complete this approval.'));
+    } finally {
+      onBusyChange(false);
     }
   }
 

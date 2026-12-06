@@ -71,6 +71,7 @@ function ProposalCard({ proposal, deployment, reviewing, onReview, onReject, onA
   onApprove: () => void;
   onBroadcast: (approval: PendingApproval) => void;
 }) {
+  const [authorizing, setAuthorizing] = useState(false);
   const settled = proposal.status === 'settled';
   const pending = proposal.status === 'review';
   return <article className="paper proposal-card">
@@ -88,8 +89,8 @@ function ProposalCard({ proposal, deployment, reviewing, onReview, onReject, onA
     {pending && reviewing && <div className="review-actions">
       {proposal.network === 'practice'
         ? <button className="button button-yellow" onClick={() => onApprove()}><ShieldCheck size={16} /> Approve in practice</button>
-        : <ApprovalActions proposal={proposal} deployment={deployment} onBroadcast={onBroadcast} />}
-      <button className="button button-subtle" onClick={onReject}>Decline</button>
+        : <ApprovalActions proposal={proposal} deployment={deployment} onBroadcast={onBroadcast} onBusyChange={setAuthorizing} />}
+      <button className="button button-subtle" onClick={onReject} disabled={authorizing}>Decline</button>
     </div>}
   </article>;
 }

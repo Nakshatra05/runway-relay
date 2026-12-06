@@ -2,6 +2,8 @@
 
 Runway Relay is a governed treasury workspace for teams that pay onchain. It checks whether the USDC reserve can cover the next payroll target and prepares a Uniswap top-up when there is a shortfall. A treasury owner signs the exact terms. A separate broadcaster submits the signed operation to a Bloxchain smart account. The workspace verifies the USDC transfer before marking it settled.
 
+[Product site](https://runway-relay.vercel.app) · [Open workspace](https://runway-relay.vercel.app/app) · [ENS agent profile](https://runway-relay.vercel.app/api/agent/profile)
+
 The public workspace has two environments. **Practice** uses sample balances and browser-local activity so anyone can follow the review flow. **Sepolia** reads real testnet balances, obtains real quotes, and can execute transfers from the configured governed account with the owner’s wallet.
 
 ## Product workflow
