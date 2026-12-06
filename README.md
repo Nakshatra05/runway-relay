@@ -4,7 +4,15 @@
 
 [Open Fill Market](https://runway-relay.vercel.app/market) · [Treasury workspace](https://runway-relay.vercel.app/app) · [Product site](https://runway-relay.vercel.app)
 
-A treasury with WETH and a USDC payroll obligation has three decisions to make. How much USDC must arrive? Which route offers the lowest verified maximum spend? Who can authorize the trade? Runway Relay makes those decisions visible and ties the winning agent’s fee to the transfer it promised.
+## What is Runway Relay?
+
+Runway Relay is a treasury funding app that converts wrapped ETH (WETH) into an exact amount of USDC within a spending cap. It’s for teams that hold WETH but pay payroll or operating expenses in USDC. If the reserve falls below target, the treasury operator needs to know how much USDC to buy, how much WETH the team could spend, and who can approve the trade.
+
+The **Treasury Workspace** shows the current WETH and USDC balances and calculates the USDC shortfall against a reserve target. In **Fill Market**, the operator sets the exact USDC amount to receive and the most WETH the treasury can spend, including the agent’s fee. Two agents, **Scout** and **Anchor**, price the request from live Uniswap pools and sign their offers. Runway Relay checks that each signature belongs to the agent’s registered ENS identity and ranks eligible offers by their maximum total WETH cost.
+
+The treasury owner reviews and signs the winning terms in their wallet. A separate broadcaster submits the signed operation to the Bloxchain-governed treasury, which enforces who can authorize and execute the trade. The settlement contract exchanges WETH for USDC on Uniswap and checks that the treasury received the exact amount before paying the agent. It returns unused WETH to the treasury in the same transaction. If the fill fails or is rejected, the agent earns no fee.
+
+The hosted app uses Ethereum Sepolia and test assets. Anyone can explore the market, compare bids, and inspect settlement receipts. The Treasury Workspace also includes a Practice mode for trying the reserve workflow without a wallet.
 
 ## Use Fill Market
 
