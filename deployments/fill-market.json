@@ -28,5 +28,12 @@
   ],
   "guardTransaction": "0xaf035ed009dc7f818dd96ef5b53d939b25db1c0ca83d6e6251d3f52282bac3f5",
   "roleTransaction": "0xc5ff50c75f5a5db842d055435d2f67fc1d3051dd4a71fbe76de7625b3cf87f95",
-  "allowanceTransaction": "0x162b7f17c2b5b8b2645ec9ae1179a17ece6ecea58d6ec37a100ad57562ca205b"
+  "allowanceTransaction": "0x162b7f17c2b5b8b2645ec9ae1179a17ece6ecea58d6ec37a100ad57562ca205b",
+  "ensRegistry": "0x8bDB558363554f44f317224892B4687B95996d63",
+  "ensRegistryTransaction": "0xba3931cb8af707abc32b6388e049bbc9ef657ce641f113125e8fc3e843a2157c",
+  "ensRegistrations": {
+    "scout.runwayrelay.eth": "0xf552a48c769e7b62d88595ca758e5116f063271dc641b8037cdc389d3548da0e",
+    "anchor.runwayrelay.eth": "0xf296f575c3df474447b78c859aa1968872cd92a7dce4623ae1a6122b3fd6b2c2"
+  },
+  "ensRegistryAttachTransaction": "0xb2b24153b772671dff070107fd9e79c7f45e054ea64c3a458f6856c4d0adcb17"
 }

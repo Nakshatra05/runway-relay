@@ -126,6 +126,8 @@ export function FillMarket({ deployment, evidence }: { deployment: Deployment; e
   const links = [
     { label: 'Verified fill', hash: evidence.allowedTransaction, path: 'tx', icon: CheckCircle2, note: 'Exact USDC delivered and solver paid' },
     { label: 'Rejected fill', hash: evidence.rejectedTransaction, path: 'tx', icon: CircleAlert, note: 'Changed bid rejected without token movement' },
+    { label: 'Rejected owner signature', hash: deployment.rejectedTransaction, path: 'tx', icon: ShieldCheck, note: 'Guard blocked an unauthorized signer' },
+    { label: 'ENS agent registry', hash: evidence.ensRegistry, path: 'address', icon: Fingerprint, note: 'Two individually owned agent names' },
     { label: 'ENS agent records', hash: evidence.ensTransaction, path: 'tx', icon: Fingerprint, note: 'Address, strategy and public endpoints' },
     { label: 'Settlement contract', hash: evidence.contract, path: 'address', icon: ShieldCheck, note: 'Bounded settlement adapter' },
   ];

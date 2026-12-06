@@ -48,9 +48,8 @@ export async function evaluateTreasury(account: Address, settings: Settings) {
   };
 }
 
-export async function resolveAgent(input: string): Promise<AgentIdentity> {
+export async function resolveAgent(input: string, client: PublicClient = sepoliaClient()): Promise<AgentIdentity> {
   const name = normalize(input);
-  const client = sepoliaClient();
   const [address, context, endpoint] = await Promise.all([
     client.getEnsAddress({ name }),
     client.getEnsText({ name, key: 'agent-context' }),

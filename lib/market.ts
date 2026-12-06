@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { bytesToHex, encodeFunctionData, isAddressEqual, keccak256, parseUnits, recoverTypedDataAddress, toHex, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
+import { bytesToHex, encodeFunctionData, isAddressEqual, keccak256, parseAbi, parseUnits, recoverTypedDataAddress, toHex, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import data from '@/deployments/fill-market.json';
 import { deployment, quoteExactUsdc, resolveAgent, sepoliaClient } from './chain';
@@ -11,6 +11,7 @@ export const market = data as MarketEvidence;
 export const maximumOutput = 25_000_000n;
 const agentFees = { cost: 20_000_000_000n, depth: 40_000_000_000n };
 const quoteSizes = [1, 4, 16] as const;
+const registryOwnerAbi = parseAbi(['function findOwner(string label) view returns (address)']);
 
 export class MarketError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -35,6 +36,16 @@ export async function verifyBidSignature(offer: SignedOffer, contract: Address, 
   } catch { return false; }
 }
 
+async function resolveMarketIdentity(agent: MarketAgent, client: PublicClient) {
+  const registry = market.ensRegistry;
+  if (!registry) throw new MarketError('The ENS agent registry is unavailable.', 503);
+  const [identity, owner] = await Promise.all([
+    resolveAgent(agent.name, client),
+    client.readContract({ address: registry, abi: registryOwnerAbi, functionName: 'findOwner', args: [agent.name.split('.')[0]] }),
+  ]);
+  return { ...identity, verifiedAddress: identity.address && isAddressEqual(identity.address, owner) ? owner : null };
+}
+
 export async function verifyMarketOffer(offer: SignedOffer, treasury: Address, contract: Address) {
   const bid = chainBid(offer.bid);
   const agent = market.agents.find((item) => item.address && isAddressEqual(item.address, bid.solver));
@@ -46,8 +57,8 @@ export async function verifyMarketOffer(offer: SignedOffer, treasury: Address, c
   }
   const now = BigInt(Math.floor(Date.now() / 1_000));
   if (bid.expiresAt <= now + 5n || bid.expiresAt > now + BigInt(BID_TTL)) throw new MarketError('This bid expired. Open a fresh round.', 409);
-  const identity = await resolveAgent(agent.name);
-  if (!identity.address || !isAddressEqual(identity.address, bid.solver) || !await verifyBidSignature(offer, contract, identity.address)) {
+  const identity = await resolveMarketIdentity(agent, sepoliaClient());
+  if (!identity.verifiedAddress || !isAddressEqual(identity.verifiedAddress, bid.solver) || !await verifyBidSignature(offer, contract, identity.verifiedAddress)) {
     throw new MarketError('The bid signature does not match the agent’s current ENS address.', 409);
   }
 }
@@ -59,7 +70,7 @@ async function quoteAgent(agent: MarketAgent, treasury: Address, contract: Addre
   if (!isAddressEqual(signer.address, agent.address)) throw new MarketError('An agent’s configured signer does not match its admitted address.', 503);
 
   const [identity, lanes] = await Promise.all([
-    resolveAgent(agent.name),
+    resolveMarketIdentity(agent, client),
     Promise.all(agent.pools.map(async (poolFee) => {
       const probes = await Promise.allSettled(quoteSizes.map((size) => quoteExactUsdc(client, amountOut * BigInt(size), poolFee, block)));
       if (probes[0].status !== 'fulfilled' || probes[0].value <= 0n) return null;
@@ -82,7 +93,7 @@ async function quoteAgent(agent: MarketAgent, treasury: Address, contract: Addre
     maxSwapIn: maxSwapIn.toString(), fee: fee.toString(), expiresAt: expiry.toString(), poolFee: lane.poolFee,
   };
   const signature = await signer.signTypedData(bidTypedData(bid, contract));
-  const matched = identity.address && isAddressEqual(identity.address, agent.address) && await verifyBidSignature({ bid, signature }, contract, identity.address);
+  const matched = identity.verifiedAddress && isAddressEqual(identity.verifiedAddress, agent.address) && await verifyBidSignature({ bid, signature }, contract, identity.verifiedAddress);
   const total = maxSwapIn + fee;
   return {
     agent, bid, signature, amountIn: lane.amountIn.toString(), impactBps: Math.round(lane.depth * 100) / 100, profile: identity.endpoint,
