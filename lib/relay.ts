@@ -5,6 +5,8 @@ import { createWalletClient, erc20Abi, http, isAddressEqual, parseEventLogs, par
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { deployment, readTreasury, sepoliaClient } from './chain';
+import { market, marketOperation, verifyMarketOffer } from './market';
+import { chainBid, MARKET_ABI, type FillStatus, type SignedOffer } from './market-types';
 import { swapOperation } from './governance';
 import { ROUTER, USDC, WETH } from './treasury';
 
@@ -70,6 +72,35 @@ export async function prepareApproval(amountOut: string, maxIn: string, target: 
   return { owner, packet: seal(unsigned, amount, secret), typedData: json(typedData) };
 }
 
+export async function prepareMarketApproval(offer: SignedOffer) {
+  const { treasury, owner, secret } = relayConfig();
+  const contract = market.contract;
+  if (!contract) throw new RelayError('Sepolia settlement is unavailable.', 503);
+  await verifyMarketOffer(offer, treasury, contract);
+
+  const bid = chainBid(offer.bid);
+  const cap = bid.maxSwapIn + bid.fee;
+  const client = sepoliaClient();
+  const [balance, allowance, digest] = await Promise.all([
+    client.readContract({ address: WETH, abi: erc20Abi, functionName: 'balanceOf', args: [treasury] }),
+    client.readContract({ address: WETH, abi: erc20Abi, functionName: 'allowance', args: [treasury, contract] }),
+    client.readContract({ address: contract, abi: MARKET_ABI, functionName: 'bidHash', args: [bid] }),
+  ]);
+  const used = await client.readContract({ address: contract, abi: MARKET_ABI, functionName: 'settled', args: [digest] });
+  if (used) throw new RelayError('This bid is already filled. Open a fresh round.', 409);
+  if (balance < cap) throw new RelayError('This treasury holds less WETH than the bid’s all-in cap.', 409);
+  if (allowance < cap) throw new RelayError('The treasury’s fill allowance is below the bid’s all-in cap.', 409);
+  const secondsRemaining = bid.expiresAt - BigInt(Math.floor(Date.now() / 1_000));
+  if (secondsRemaining <= 5n) throw new RelayError('This bid expired. Open a fresh round.', 409);
+  const wallet = createWalletClient({ account: owner, chain: sepolia, transport: http() });
+  const ttl = secondsRemaining < SECONDS_TO_SIGN ? secondsRemaining : SECONDS_TO_SIGN;
+  const [unsigned, version] = await Promise.all([
+    marketOperation(client, wallet, treasury, owner, contract, offer, ttl),
+    resolveProtocolVersion(client, treasury),
+  ]);
+  return { owner, packet: seal(unsigned, bid.amountOut, secret), typedData: json(buildMetaTxTypedData(unsigned, treasury, sepolia.id, version)) };
+}
+
 export async function broadcastApproval(packet: string, signature: Hex) {
   const { treasury, owner, relay, secret } = relayConfig();
   const { unsigned, expectedUSDC } = unseal(packet, secret);
@@ -86,11 +117,12 @@ export async function broadcastApproval(packet: string, signature: Hex) {
 
   const wallet = createWalletClient({ account: relay, chain: sepolia, transport: http(process.env.SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com', { timeout: 8_000, retryCount: 0 }) });
   const guard = new GuardController(client, wallet, treasury, sepolia);
-  const transaction = await guard.requestAndApproveExecution(signed, { from: relay.address, gas: 7_000_000n });
+  const marketTarget = market.contract && isAddressEqual(unsigned.txRecord.params.target, market.contract);
+  const transaction = await guard.requestAndApproveExecution(signed, { from: relay.address, gas: marketTarget ? 11_000_000n : 7_000_000n });
   return { hash: transaction.hash, expectedUSDC: expectedUSDC.toString() };
 }
 
-export async function settlementStatus(hash: Hash, expectedUSDC: bigint) {
+export async function settlementStatus(hash: Hash, expectedUSDC: bigint): Promise<FillStatus> {
   const { treasury, broadcaster } = deployment;
   if (!treasury || !broadcaster) throw new RelayError('Treasury is unavailable.', 503);
   const client = sepoliaClient();
@@ -103,7 +135,12 @@ export async function settlementStatus(hash: Hash, expectedUSDC: bigint) {
     const transfers = parseEventLogs({ abi: erc20Abi, eventName: 'Transfer', logs: receipt.logs });
     const output = transfers.filter((event) => isAddressEqual(event.address, USDC) && isAddressEqual(event.args.to, treasury))
       .reduce((sum, event) => sum + event.args.value, 0n);
-    return { status: output === expectedUSDC ? 'settled' : 'failed' } as const;
+    if (output !== expectedUSDC) return { status: 'failed' };
+    const fill = parseEventLogs({ abi: MARKET_ABI, eventName: 'BidFilled', logs: receipt.logs })
+      .find((event) => market.contract && isAddressEqual(event.address, market.contract) && isAddressEqual(event.args.treasury, treasury) && event.args.amountOut === output);
+    if (!fill) return { status: 'settled' };
+    const { bidHash, solver, swapInput, solverFee, poolFee } = fill.args;
+    return { status: 'settled', fill: { bidHash, solver, swapInput: swapInput.toString(), solverFee: solverFee.toString(), poolFee } };
   } catch (error) {
     if (error instanceof RelayError) throw error;
     if (error instanceof Error && error.name === 'TransactionReceiptNotFoundError') return { status: 'pending' } as const;

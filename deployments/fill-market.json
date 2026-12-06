@@ -1,0 +1,32 @@
+{
+  "contract": "0xe8002d008a9dad346b9b0ce5dbde6601a0d67c3c",
+  "contractTransaction": "0x019f9f7702d35d20818bf38fc000891d67cd596cf079982c5b6c3f6ab25797e9",
+  "ensTransaction": "0x9751187a9f6235d28d2df8c6ff9c857f3a0915bc907c382bae74ef22ba8036fc",
+  "allowedTransaction": "0x9b34774df2983afba27cc77cbe4b36540c2e19c61b1f2e394c1be1059f0e6dac",
+  "rejectedTransaction": "0x86631fbb4eb548ab6abb8a1061ea052ea7eabcf006a19c27de12022d12df4017",
+  "agents": [
+    {
+      "name": "scout.runwayrelay.eth",
+      "label": "Scout",
+      "strategy": "cost",
+      "address": "0x0446c9774a1E515f690B70aB307094aa47150AC4",
+      "pools": [
+        100,
+        500
+      ]
+    },
+    {
+      "name": "anchor.runwayrelay.eth",
+      "label": "Anchor",
+      "strategy": "depth",
+      "address": "0x36Ae6da9827fB4b43A2655B5363dd1Aa5b875458",
+      "pools": [
+        3000,
+        10000
+      ]
+    }
+  ],
+  "guardTransaction": "0xaf035ed009dc7f818dd96ef5b53d939b25db1c0ca83d6e6251d3f52282bac3f5",
+  "roleTransaction": "0xc5ff50c75f5a5db842d055435d2f67fc1d3051dd4a71fbe76de7625b3cf87f95",
+  "allowanceTransaction": "0x162b7f17c2b5b8b2645ec9ae1179a17ece6ecea58d6ec37a100ad57562ca205b"
+}

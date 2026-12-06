@@ -9,7 +9,7 @@ test('landing to workspace to practice settlement', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /keep payroll on course/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /make agents earn the fill/i })).toBeVisible();
   await expectFits(page);
   await page.getByRole('link', { name: 'Open workspace' }).first().click();
   await expect(page.getByRole('heading', { name: 'Treasury overview' })).toBeVisible();

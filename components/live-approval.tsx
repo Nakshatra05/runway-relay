@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { Hex } from 'viem';
+import type { SignedOffer } from '@/lib/market-types';
 import { type Deployment, type Proposal } from '@/lib/treasury';
 
 type BrowserWallet = { request: (request: { method: string; params?: unknown[] }) => Promise<unknown> };
@@ -16,12 +17,13 @@ async function relay<T>(path: string, payload?: unknown): Promise<T> {
   return body as T;
 }
 
-export function ApprovalActions({ proposal, deployment, onBroadcast, onBusyChange }: {
-  proposal: Proposal;
+type ApprovalProps = {
   deployment: Deployment;
   onBroadcast: (approval: PendingApproval) => void;
   onBusyChange: (busy: boolean) => void;
-}) {
+} & ({ proposal: Proposal; offer?: never } | { offer: SignedOffer; proposal?: never });
+
+export function ApprovalActions({ proposal, offer, deployment, onBroadcast, onBusyChange }: ApprovalProps) {
   const [phase, setPhase] = useState<ApprovalPhase>('idle');
   const [message, setMessage] = useState('');
   const mounted = useRef(true);
@@ -35,7 +37,8 @@ export function ApprovalActions({ proposal, deployment, onBroadcast, onBusyChang
     setMessage('');
     const provider = (window as Window & { ethereum?: BrowserWallet }).ethereum;
     if (!provider) { setMessage('Open the workspace in an Ethereum wallet browser to sign.'); return; }
-    if (proposal.expiresAt <= Date.now()) { setMessage('This quote expired. Run another reserve check.'); return; }
+    const expiry = proposal?.expiresAt ?? Number(offer?.bid.expiresAt) * 1_000;
+    if (expiry <= Date.now()) { setMessage(offer ? 'This bid expired. Open a fresh round.' : 'This quote expired. Run another reserve check.'); return; }
 
     onBusyChange(true);
     setPhase('connecting');
@@ -46,7 +49,10 @@ export function ApprovalActions({ proposal, deployment, onBroadcast, onBusyChang
       if (String(chain).toLowerCase() !== '0xaa36a7') {
         await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] });
       }
-      const result = await relay<{ owner: string; packet: string; typedData: string }>('', { action: 'prepare', amountOut: proposal.amountOut, maxIn: proposal.maxIn, target: proposal.target, expiresAt: proposal.expiresAt });
+      const payload = offer
+        ? { action: 'prepareMarket', offer: { bid: offer.bid, signature: offer.signature } }
+        : { action: 'prepare', amountOut: proposal.amountOut, maxIn: proposal.maxIn, target: proposal.target, expiresAt: proposal.expiresAt };
+      const result = await relay<{ owner: string; packet: string; typedData: string }>('', payload);
       if (result.owner.toLowerCase() !== accounts[0].toLowerCase()) throw new Error('This approval belongs to a different wallet.');
       if (!mounted.current) return;
       setPhase('signing');

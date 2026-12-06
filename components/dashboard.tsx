@@ -282,6 +282,7 @@ export function Dashboard() {
   return <div className="workspace">
     <aside className="workspace-side">
       <Brand />
+      <Link className="button sidebar-market" href="/market"><ScanLine size={16} /> Fill Market <ArrowUpRight size={14} /></Link>
       <div className="side-menu"><span className="eyebrow">Workspace</span><nav aria-label="Workspace">{navigation.map(({ label, icon: Icon }) => <button key={label} className={tab === label ? 'nav-active' : ''} aria-current={tab === label ? 'page' : undefined} onClick={() => { setTab(label); setNotice(null); }}><Icon size={18} /><span>{label}</span>{label === 'Approvals' && proposal?.status === 'review' && <b>1</b>}</button>)}</nav></div>
       <div className="side-footer"><div><ShieldCheck size={17} /> Human approval enabled</div><Link href="/">Product site <ArrowUpRight size={15} /></Link></div>
     </aside>

@@ -1,4 +1,4 @@
-import { createPublicClient, fallback, formatUnits, getAddress, http, parseAbi, parseUnits, type Address } from 'viem';
+import { createPublicClient, fallback, formatUnits, getAddress, http, parseAbi, parseUnits, type Address, type PublicClient } from 'viem';
 import { sepolia } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import deploymentData from '@/deployments/sepolia.json';
@@ -24,21 +24,22 @@ export async function readTreasury(account: Address): Promise<TreasurySnapshot> 
   return { account, usdc: formatUnits(reserve, 6), weth: formatUnits(assets, 18), block: block.toString(), checkedAt: new Date().toISOString() };
 }
 
+export async function quoteExactUsdc(client: PublicClient, amount: bigint, fee: number, blockNumber: bigint) {
+  const { result } = await client.simulateContract({
+    address: QUOTER, abi: quoteAbi, functionName: 'quoteExactOutputSingle',
+    args: [{ tokenIn: WETH, tokenOut: USDC, amount, fee, sqrtPriceLimitX96: 0n }],
+    blockNumber,
+  });
+  return result[0];
+}
+
 export async function evaluateTreasury(account: Address, settings: Settings) {
   const snapshot = await readTreasury(account);
   const balance = parseUnits(snapshot.usdc, 6);
   const target = parseUnits(settings.target, 6);
   let quoted = 0n;
   if (balance < target) {
-    const client = sepoliaClient();
-    const { result } = await client.simulateContract({
-      address: QUOTER,
-      abi: quoteAbi,
-      functionName: 'quoteExactOutputSingle',
-      args: [{ tokenIn: WETH, tokenOut: USDC, amount: target - balance, fee: POOL_FEE, sqrtPriceLimitX96: 0n }],
-      blockNumber: BigInt(snapshot.block),
-    });
-    quoted = result[0];
+    quoted = await quoteExactUsdc(sepoliaClient(), target - balance, POOL_FEE, BigInt(snapshot.block));
   }
 
   return {

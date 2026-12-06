@@ -339,3 +339,9 @@ code { font-family: var(--mono); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.landing-market { padding-bottom: 0; }
+.landing-market-steps .protocol-card p { margin-bottom: 0; }
+.sidebar-market { align-self: start; background: var(--blue); }
+@media (max-width: 800px) {
+  .sidebar-market { min-height: 34px; font-size: 12px; padding-inline: 8px; }
+}

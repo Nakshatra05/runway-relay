@@ -35,10 +35,14 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
+    "solc": "^0.8.39",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
   "engines": {
     "node": "22.x || 24.x"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
   }
 }

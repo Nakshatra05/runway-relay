@@ -1,60 +1,69 @@
 # Runway Relay
 
-Runway Relay is a governed treasury workspace for teams that pay onchain. It checks whether the USDC reserve can cover the next payroll target and prepares a Uniswap top-up when there is a shortfall. A treasury owner signs the exact terms. A separate broadcaster submits the signed operation to a Bloxchain smart account. The workspace verifies the USDC transfer before marking it settled.
+**Set the USDC your treasury needs, let two named agents bid, and pay the winner after the funds arrive.**
 
-[Product site](https://runway-relay.vercel.app) · [Open workspace](https://runway-relay.vercel.app/app) · [ENS agent profile](https://runway-relay.vercel.app/api/agent/profile)
+[Open Fill Market](https://runway-relay.vercel.app/market) · [Treasury workspace](https://runway-relay.vercel.app/app) · [Product site](https://runway-relay.vercel.app)
 
-The public workspace has two environments. **Practice** uses sample balances and browser-local activity so anyone can follow the review flow. **Sepolia** reads real testnet balances, obtains real quotes, and can execute transfers from the configured governed account with the owner’s wallet.
+A treasury with WETH and a USDC payroll obligation has three decisions to make. How much USDC must arrive? Which route offers the lowest verified maximum spend? Who can authorize the trade? Runway Relay makes those decisions visible and ties the winning agent’s fee to the transfer it promised.
 
-## Product workflow
+## Use Fill Market
 
-1. Open `/app` and choose **Sepolia**. The workspace loads its configured treasury. You can also inspect another Sepolia address in **Settings**.
-2. Set a USDC reserve target, maximum WETH input, and slippage allowance. Select **Run reserve check**.
-3. The agent calculates the shortfall at a single block. An exact-output quote determines the WETH needed. The agent applies slippage and rejects a proposal if the maximum input exceeds its cap or available funds.
-4. Review the exact USDC output, maximum WETH input, route, and projected reserve. The configured owner uses an injected Ethereum wallet to authorize the EIP-712 payload. The browser keeps the owner key.
-5. The broadcaster simulates and submits the approved operation. The browser tracks the receipt and shows the updated reserve after the expected USDC transfer appears.
+1. Open [Fill Market](https://runway-relay.vercel.app/market). Enter an exact USDC amount and a maximum WETH spend. The cap includes the swap and an agent fee.
+2. Open a bidding round. **Scout** looks for the lowest current input in its low-fee Uniswap lanes. **Anchor** looks for lower modeled unit-cost growth in its higher-fee lanes. Each signs its own bounded offer.
+3. Compare the verified offers. The market recovers each bid’s signer, matches it to the current ENS address, and ranks in-budget bids by maximum all-in WETH. The identity check on the board demonstrates why a valid signature cannot be credited to the wrong name.
+4. The configured treasury owner reviews and signs the winner’s exact operation from a Sepolia wallet. The broadcaster submits it through Bloxchain. On mobile, use the wallet’s in-app browser to sign.
+5. Open the receipt. The market reports the actual swap input and agent fee after the treasury receives the exact USDC amount. A failed or rejected fill earns no fee.
+
+Anyone can compare bids, open the profiles, and inspect [the verified fill](https://sepolia.etherscan.io/tx/0x9b34774df2983afba27cc77cbe4b36540c2e19c61b1f2e394c1be1059f0e6dac) and [the rejected bid](https://sepolia.etherscan.io/tx/0x86631fbb4eb548ab6abb8a1061ea052ea7eabcf006a19c27de12022d12df4017). The [treasury workspace](https://runway-relay.vercel.app/app) monitors reserves, recommends how much USDC to replenish, and offers a browser-local Practice mode.
 
 ## Architecture
 
 ```mermaid
 sequenceDiagram
-    participant W as Treasury workspace
-    participant R as Relay server
-    participant E as Ethereum Sepolia
+    participant W as Fill Market
+    participant A as Scout and Anchor
+    participant P as ENS and Uniswap Quoter
     participant O as Owner wallet
-    W->>R: Read treasury and run reserve check
-    R->>E: Resolve agent, read balances, quote exact output
-    R-->>W: Reserve state and bounded proposal
-    W->>R: Prepare time-limited approval
-    R-->>W: EIP-712 typed data and authenticated packet
-    W->>O: Request owner signature
-    O-->>W: Signature
-    W->>R: Send signature and packet
-    R->>E: Simulate and broadcast Bloxchain operation
-    E->>E: Verify role and signature, route swap through Uniswap
-    W->>R: Poll receipt and verify USDC output
-    R-->>W: Settled, pending, reverted, or failed
+    participant B as Bloxchain treasury
+    participant S as Settlement adapter
+    W->>A: Exact USDC amount and WETH cap
+    A->>P: Quote pool lanes at one Sepolia block
+    P-->>A: Quotes for three order sizes
+    A-->>W: Signed bids and route observations
+    W->>P: Resolve and verify both ENS signers
+    W->>O: Request signature over best verified bid
+    O-->>W: Return EIP-712 owner signature
+    W->>B: Broadcaster relays signed operation
+    B->>S: Check roles and execute allowlisted call
+    S->>S: Verify bid and settle exact-output Uniswap swap
+    S->>S: Verify USDC received, pay signer, refund unused WETH
+    W->>B: Read receipt and exact token transfer
+    B-->>W: Verified fill or failure
 ```
 
-| Component | Responsibility |
-| --- | --- |
-| [`app/page.tsx`](app/page.tsx), [`components/dashboard.tsx`](components/dashboard.tsx) | Responsive product site and treasury workspace. Practice state stays in local storage. |
-| [`lib/treasury.ts`](lib/treasury.ts), [`lib/validation.ts`](lib/validation.ts) | Integer-unit policy math, upward rounding of spend ceilings, validated user inputs, and bounded proposals. |
-| [`lib/chain.ts`](lib/chain.ts) | Ethereum Sepolia snapshots, ENSv2 resolution, and Uniswap quote reads. |
-| [`lib/governance.ts`](lib/governance.ts), [`lib/relay.ts`](lib/relay.ts) | Governed swap encoding, approval preparation, packet authentication, execution simulation, broadcasting, and receipt verification. |
-| [`deployments/sepolia.json`](deployments/sepolia.json) | Public chain addresses and transaction evidence for the hosted treasury. |
+- [Fill Market](app/market/page.tsx) and the [bidding board](components/fill-market.tsx) handle public quotes, identity checks, wallet states, expiry, and receipt polling. Active receipts can be recovered within the browser tab session.
+- [Market pricing](lib/market.ts) and [bid types](lib/market-types.ts) define route scoring, verification, typed signatures, integer token accounting, and the approval boundary. [Treasury reads](lib/chain.ts) share exact-output quotation with the workspace.
+- [Governance](lib/governance.ts) and the [relay](lib/relay.ts) encode owner approval, issue an authenticated packet, simulate it, and submit it with the broadcaster’s role. The same path serves ordinary reserve top-ups and signed market fills.
+- [FillMarket.sol](contracts/FillMarket.sol) accepts calls only from the configured treasury. It checks the solver, allowed pool fee, maximum, expiry, signature, and replay protection before moving tokens. A successful operation leaves a `BidFilled` event. The immutable adapter clears its router allowance, sends unused input back to the treasury, and pays the solver within the same transaction.
+- The [treasury manifest](deployments/sepolia.json) and [market manifest](deployments/fill-market.json) contain public Sepolia addresses and receipts.
 
 ## Protocol integrations
 
-**ENSv2** gives the agent a discoverable name on Sepolia. The workspace resolves the address record and reads `agent-context` and `agent-endpoint[web]` over the Universal Resolver. The configured identity is compared with the expected broadcaster role. A linked endpoint is displayed only when the record contains an HTTPS URL. See [`resolveAgent`](lib/chain.ts) and the [ENS agent record standard](https://docs.ens.domains/ensip/26/).
+### ENSv2 verifies agent identity
 
-**Uniswap v3** prices and settles WETH → USDC on Ethereum Sepolia. [`evaluateTreasury`](lib/chain.ts) simulates `QuoterV2.quoteExactOutputSingle` at the snapshot block. [`swapArguments`](lib/governance.ts) encodes `SwapRouter02.exactOutputSingle` with the treasury as recipient, an exact USDC output, and a capped WETH input. [`settlementStatus`](lib/relay.ts) checks that the treasury actually received the signed output. See the [official deployments](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments).
+[Scout](https://runway-relay.vercel.app/api/agent/resolve?name=scout.runwayrelay.eth) and [Anchor](https://runway-relay.vercel.app/api/agent/resolve?name=anchor.runwayrelay.eth) have separate signing addresses at wildcard subnames of `runwayrelay.eth`. Both publish `agent-context` and `agent-endpoint[web]`. The quote service uses the Sepolia ENS Universal Resolver and admits a bid only when the recovered signature matches the resolved address and the adapter’s admitted signer. Approval [checks this binding again](lib/market.ts#L38). [ENS agent record standard](https://docs.ens.domains/ensip/26/) · [ENS record transaction](https://sepolia.etherscan.io/tx/0x9751187a9f6235d28d2df8c6ff9c857f3a0915bc907c382bae74ef22ba8036fc)
 
-**Bloxchain Protocol** provides the governed smart account. [`scripts/deploy-sepolia.ts`](scripts/deploy-sepolia.ts) uses the official `BasicFactory` from the published address catalog. It registers a swap and a bounded WETH approval, allowlists their destination contracts, and grants the owner and broadcaster separate permissions. The server cannot substitute its broadcaster key for the owner’s signature. See the [governed action quickstart](https://docs.bloxchain.app/get-started/sdk-first-governed-action.md) and [published contract addresses](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json).
+### Uniswap v3 supplies pricing and delivery
+
+Each candidate lane gets [exact-output quotes](lib/chain.ts#L27) for 1×, 4× and 16× the requested amount at a shared block. The agents fit a small linear model to the observed WETH per unit, then report the estimated change at 32× size. Scout picks the lowest actual quoted input in its lane. Anchor uses the model to prioritize lower relative price impact in its lane. The actual quote, a 50-bps execution buffer, and the agent fee determine the bid cap. Token amounts use integer units; model estimates are descriptive. [The adapter calls `SwapRouter02.exactOutputSingle`](contracts/FillMarket.sol#L92) and settles with the treasury as recipient and enforces the signed WETH limit. [Uniswap v3 official deployments](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments)
+
+### Bloxchain defines who can settle
+
+The official Sepolia `BasicFactory` creates the treasury. The guard registers the settlement function and allowlists the adapter. Runtime role configuration gives the owner signing authority and the broadcaster execution authority for the registered operation. Owner approval binds the adapter calldata and deadline; the adapter independently verifies the bid signature and whether the bid has been used. A mined outer transaction can contain a failed inner operation. The workspace checks the actual USDC transfer and the `BidFilled` event before showing success. [Bloxchain first governed action](https://docs.bloxchain.app/get-started/sdk-first-governed-action.md) · [Governed treasury](https://sepolia.etherscan.io/address/0xfe8B112a374E88301d968f503894249344e8A63e) · [Settlement adapter](https://sepolia.etherscan.io/address/0xe8002d008a9dad346b9b0ce5dbde6601a0d67c3c)
 
 ## Run locally
 
-Use Node.js 22 or 24 and npm. The public read and Practice paths do not need credentials.
+Use Node.js 22 or 24 and npm.
 
 ```bash
 npm ci
@@ -62,23 +71,27 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000`. On Windows PowerShell, use `Copy-Item .env.example .env.local`. An injected Ethereum wallet on Sepolia is required to sign for a governed account. On phones, open the signing flow in the wallet’s in-app browser.
+Open `http://localhost:3000`. On Windows PowerShell, use `Copy-Item .env.example .env.local`. The landing page, Practice workspace, treasury reads and ENS discovery work with the default configuration. Market bid signing requires the hosted deployment’s authorized testnet signers or a fresh deployment and an updated public manifest.
 
 | Variable | Where it belongs | Purpose |
 | --- | --- | --- |
-| `SEPOLIA_RPC_URL` | Optional server or operator environment | Preferred Sepolia RPC endpoint. Read operations can fall back to public providers. |
-| `SEPOLIA_RELAY_PRIVATE_KEY` | Server secret or ignored local environment | Funded testnet broadcaster matching the account’s on-chain role. |
-| `RELAY_REQUEST_SECRET` | Server secret or ignored local environment | Random secret of at least 32 characters for authenticating prepared approval packets. |
-| `RELAY_AI_MODEL` | Optional server environment | Vercel AI Gateway model identifier for the advisory step. On Vercel it uses project OIDC when available. |
-| `AI_GATEWAY_API_KEY` | Optional server secret | Gateway credential for a verified Vercel team. Takes precedence over project OIDC. Configure it only in Vercel or an ignored local environment. |
-| `OWNER_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY`, `RECOVERY_PRIVATE_KEY` | Local operator process only | Separate fresh Sepolia accounts for deploying and verifying a governed account. |
-| `RELAY_DEPLOYMENT_FILE` | Optional local operator environment | Output path for public deployment metadata. Defaults to `deployments/sepolia.json`. |
+| `SEPOLIA_RPC_URL` | Optional server or local operator environment | Preferred Sepolia RPC with fallback endpoints for reads. |
+| `SEPOLIA_RELAY_PRIVATE_KEY` | Server secret or ignored local environment | Funded Sepolia broadcaster matching the account’s on-chain role. The hosted configuration also uses it as Anchor’s bid signer. |
+| `MARKET_SCOUT_PRIVATE_KEY` | Server secret or ignored local environment | Scout’s dedicated bid signing key. |
+| `RELAY_REQUEST_SECRET` | Server secret or ignored local environment | Random secret of at least 32 characters that authenticates prepared approval packets. |
+| `RELAY_AI_MODEL` | Optional server configuration | Vercel AI Gateway model ID for the separate plain-language reserve advisory. |
+| `AI_GATEWAY_API_KEY` | Optional server secret | Gateway key from a verified Vercel team when using explicit auth instead of project OIDC. |
+| `OWNER_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY`, `RECOVERY_PRIVATE_KEY` | Local operator process | Fresh Sepolia accounts used for deployment. Keep the owner and recovery keys out of hosting environments. |
+| `RELAY_DEPLOYMENT_FILE` | Optional local operator config | Public base treasury manifest path for the deployment script. Defaults to `deployments/sepolia.json`. |
 
-For a separate deployment, fund fresh owner and broadcaster addresses on Sepolia. Keep the recovery key offline and use `RELAY_DEPLOYMENT_FILE` for a new deployment record. Pass the three local operator variables to `npm run deploy:sepolia`. The script mints the account, applies permissions, funds it with test WETH, sets a small router allowance, and records one authorized swap and one rejected owner-signature check. The owner and recovery keys belong outside Vercel. Use the resulting public metadata for the workspace and configure only its broadcaster on the server.
+### Deploy a separate Sepolia environment
 
-To publish a new agent identity, register a `.eth` name on the [ENS Sepolia application](https://sepolia.app.ens.domains/), set its address record to the broadcaster, then set the two agent text records. Update `agentName` in the deployment record.
+1. Fund fresh owner and broadcaster wallets with Sepolia ETH. Keep the recovery key offline. Configure the local operator variables and run `npm run deploy:sepolia` with a new public manifest. Replace the bundled treasury metadata only for your deployment.
+2. Register an ENSv2 parent name on Sepolia with a wildcard resolver. Adapt [the ENS publisher](scripts/publish-market-identities.ts) and reset the market manifest to your public addresses, name, and endpoints. Execute it with the owner, broadcaster and Scout signer in the local operator environment.
+3. Run `npx tsx scripts/deploy-fill-market.ts` from the project root with local operator credentials. It compiles the adapter, configures the treasury guard and role grants, and sets the bounded spending allowance. Public transaction hashes let the script resume after confirmed steps.
+4. Run `npx tsx scripts/verify-fill-market.ts` from the same environment after configuring Scout. The script records an altered bid rejection and verifies a real swap, exact treasury credit, fee payment, and consumed bid hash.
 
-## Checks and deployment
+## Verify and deploy
 
 ```bash
 npm run lint
@@ -89,22 +102,16 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Browser tests cover desktop and mobile layouts, the full Practice flow, local persistence, empty and declined states, Sepolia reads, and malformed request handling. Point `RELAY_BASE_URL` at a running instance for a smoke test. Real testnet examples are linked from the deployed workspace’s **Settings** and recorded in the public deployment manifest.
+Browser coverage includes desktop and phone layouts, the Practice lifecycle, hosted Sepolia reads, verified bids, invalid requests, and wallet rejection. With server signers configured, open a round from the browser to check real quote and signature paths. Transaction evidence is available from [Fill Market receipts](https://runway-relay.vercel.app/market) and the public manifests.
 
-- [Governed treasury](https://sepolia.etherscan.io/address/0xfe8B112a374E88301d968f503894249344e8A63e)
-- [Unauthorized broadcaster signature rejected](https://sepolia.etherscan.io/tx/0xd1528558b98ebe8ff0c58841a53c63ebe8aa9fce03fa20494af75306d2e38e6b)
-- [Owner-authorized settlement from the desktop workspace](https://sepolia.etherscan.io/tx/0xcc94145aa24f58dcf6faae9ff2f1b88333592c0133c3b316dc47d88ae9e9775c)
-- [Owner-authorized settlement from the mobile viewport](https://sepolia.etherscan.io/tx/0x0efdd5f52c034b9b54910a0a3be974553c3c4869830672d0c05c6376136acc57)
-
-Import the Git repository into a Vercel Next.js project. Configure the broadcaster and request secret as sensitive server-only variables. Run the build and browser suite before promoting the deployment. After release, verify `/`, `/app`, `/api/treasury`, agent resolution, and an exact-output quote against the production URL.
+Import the repository into a Vercel Next.js project. Set `SEPOLIA_RELAY_PRIVATE_KEY`, `MARKET_SCOUT_PRIVATE_KEY`, and `RELAY_REQUEST_SECRET` as production server secrets. Set `SEPOLIA_RPC_URL` when operating with a dedicated endpoint. Deploy the verified commit, then smoke test `/`, `/app`, `/market`, both ENS endpoints, the bid request, and the settlement receipt. Point Playwright at a running host with `RELAY_BASE_URL`.
 
 ## Operating boundaries
 
-- The hosted configuration uses Ethereum Sepolia and test assets. Production-chain operation needs a separately reviewed configuration, independent operational security review, and more mature relay operations.
-- Practice events are local to one browser. The hosted Sepolia workspace shows session activity and links to chain receipts. It does not maintain a shared organization ledger.
-- The hosted broadcaster is limited to the configured treasury and swap route. The owner must sign for each operation. The smart account's signed nonce prevents replayed transfers, and the WETH allowance is bounded.
-- Quotes use testnet liquidity. Policy values are checked before a proposal is prepared, and Uniswap enforces the signed input limit during the transaction.
-- With `RELAY_AI_MODEL` configured, the advisory step uses Vercel AI Gateway to explain the bounded proposal and suggest a review priority. It receives public testnet amounts and has no wallet or execution tools. The deterministic funding workflow remains available during model outages.
-- Vercel may require team billing verification before serving Gateway requests. The runtime logs record a sanitized status for advisory failures. Set `RELAY_REQUIRE_ADVISORY=true` during the hosted browser smoke suite to require a rendered advisory for a Sepolia proposal.
+- The hosted configuration uses Ethereum Sepolia and test assets. It serves one governed account. Both agents currently run under the same operator, and Anchor shares the broadcaster’s testnet key.
+- The owner must authorize every fill. Quotes can expire or become unfillable as liquidity changes. The signed limits still apply at settlement.
+- The adapter fixes the token pair and admitted solver addresses. Rotating those addresses requires a new adapter and governed configuration. The hosted treasury’s allowance is finite and can be replenished through an authorized operation.
+- The reserve advisory is an optional Vercel AI Gateway feature. It can explain the reserve shortfall without execution access. Fill Market uses live on-chain samples and its own model for route scoring and works independently of Gateway billing or availability.
+- Production-chain use would require independent contract review and separately operated solver and treasury infrastructure.
 
 Licensed under MIT. See [LICENSE](LICENSE).

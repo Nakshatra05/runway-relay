@@ -6,7 +6,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: { default: 'Runway Relay — Treasury on your terms', template: '%s · Runway Relay' },
-  description: 'A governed treasury workspace for teams that pay onchain. Monitor reserves, review funding proposals, and settle with a human signature.',
+  description: 'Compare signed bids from ENS-named agents and fund an exact USDC reserve with governed onchain settlement.',
   applicationName: 'Runway Relay',
 };
 

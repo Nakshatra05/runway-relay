@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { ArrowDown, ArrowRight, ArrowUpRight, Clock3, Fingerprint, FlaskConical, Gauge, GitBranch, Radio, ReceiptText, ShieldCheck, Wallet, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Clock3, Fingerprint, FlaskConical, Gauge, Gavel, GitBranch, Radio, ReceiptText, ShieldCheck, Wallet, Workflow } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { LandingWalkthrough } from '@/components/landing-walkthrough';
 import deployment from '@/deployments/sepolia.json';
+import market from '@/deployments/fill-market.json';
 import { EXPLORER, shortAddress } from '@/lib/treasury';
 
 const controls = [
@@ -36,7 +37,7 @@ export default function LandingPage() {
   return <div className="site">
     <header className="site-header"><div className="site-width header-inner">
       <Brand />
-      <nav className="site-nav" aria-label="Site"><a href="#workflow">Workflow</a><a href="#controls">Controls</a><a href="#integrations">Integrations</a><a href="#questions">FAQ</a></nav>
+      <nav className="site-nav" aria-label="Site"><Link href="/market">Fill Market</Link><a href="#workflow">Workflow</a><a href="#controls">Controls</a><a href="#integrations">Integrations</a><a href="#questions">FAQ</a></nav>
       <Link href="/app" className="button button-ink header-cta">Open workspace <ArrowUpRight size={17} /></Link>
     </div></header>
 
@@ -44,24 +45,24 @@ export default function LandingPage() {
       <section className="site-width hero">
         <div className="hero-copy">
           <div className="eyebrow"><Radio size={15} /> Onchain treasury operations</div>
-          <h1>Keep payroll<br />on <span>course.</span></h1>
-          <p>Runway Relay checks your USDC payroll reserve and prepares a capped swap into USDC when funds run short. Your treasury owner approves the exact terms.</p>
+          <h1>Make agents<br />earn the <span>fill.</span></h1>
+          <p>Set an exact USDC funding amount and a WETH cap. ENS-named agents compete on live Uniswap liquidity. Your treasury owner signs the winning bid, and the agent earns its fee when the USDC arrives.</p>
           <div className="hero-actions">
-            <Link href="/app" className="button button-yellow button-large">Open workspace <ArrowUpRight size={20} /></Link>
+            <Link href="/market" className="button button-yellow button-large">Open Fill Market <ArrowUpRight size={20} /></Link>
             <a href="#workflow" className="text-action">Walk through a top-up <ArrowDown size={16} /></a>
           </div>
           <div className="hero-context"><FlaskConical size={15} /> Practice workspace and live Ethereum Sepolia</div>
         </div>
-        <div className="hero-panel" aria-label="Example of a funding proposal moving through policy review and settlement">
+        <div className="hero-panel" aria-label="Example of a funding request moving through an auction and owner approval">
           <span className="projected-orbit orbit-one" aria-hidden="true" /><span className="projected-orbit orbit-two" aria-hidden="true" />
-          <div className="hero-panel-top"><span><span className="signal-dot" /> RESERVE MONITOR</span><span>EXAMPLE WORKSPACE</span></div>
+          <div className="hero-panel-top"><span><span className="signal-dot" /> FILL MARKET</span><span>EXAMPLE ROUND</span></div>
           <div className="hero-card paper">
-            <div className="hero-card-top"><span className="mini-icon"><Workflow size={22} /></span><div><strong>Payroll reserve</strong><small>Funding target</small></div><span className="pill pill-yellow">Needs review</span></div>
-            <div className="hero-amount">$8,250<span>.00</span></div>
+            <div className="hero-card-top"><span className="mini-icon"><Gavel size={22} /></span><div><strong>Funding request</strong><small>Exact output</small></div><span className="pill pill-yellow">Two live agents</span></div>
+            <div className="hero-amount">1 <span>USDC</span></div>
             <div className="hero-meter" aria-hidden="true"><div /><div /><div /></div>
-            <div className="hero-card-bottom"><span>82.5% funded</span><span>$10,000 target</span></div>
+            <div className="hero-card-bottom"><span>Scout · Lower cost</span><span>Anchor · Depth</span></div>
           </div>
-          <div className="route-strip"><span><i /> Proposal ready</span><ArrowRight size={16} aria-hidden="true" /><span><ShieldCheck size={17} /> Approval required</span></div>
+          <div className="route-strip"><span><i /> Bids compared</span><ArrowRight size={16} aria-hidden="true" /><span><ShieldCheck size={17} /> Owner approves</span></div>
           <div className="float-seal" aria-hidden="true"><ShieldCheck size={30} strokeWidth={2.5} /></div>
         </div>
       </section>
@@ -72,6 +73,19 @@ export default function LandingPage() {
         <span><Workflow size={22} /> Uniswap <small>Execution</small></span>
         <span><ShieldCheck size={22} /> Bloxchain <small>Governance</small></span>
       </div></section>
+
+      <section className="site-width workflow-section landing-market" aria-labelledby="landing-market-title">
+        <div className="section-head"><div><div className="eyebrow"><Gavel size={15} /> Fill Market</div><h2 id="landing-market-title">One request.<br />Two signed bids.</h2></div><p>When your reserve is short, request the exact missing USDC. Scout and Anchor sample different Uniswap pools, sign their best terms, and compete under the cap you set.</p></div>
+        <div className="protocol-grid landing-market-steps">
+          <article className="paper protocol-card"><div><span className="mini-icon"><Fingerprint size={22} /></span></div><h3>Identify the signer.</h3><p>Resolve each ENS name and recover its bid signer. A mismatched identity stays out of the ranking.</p></article>
+          <article className="paper protocol-card"><div><span className="mini-icon"><Gauge size={22} /></span></div><h3>Compare all-in cost.</h3><p>Compare the same USDC output, including agent fees and swap headroom. The lowest verified maximum within your cap wins.</p></article>
+          <article className="paper protocol-card"><div><span className="mini-icon"><ReceiptText size={22} /></span></div><h3>Pay after delivery.</h3><p>The governed treasury runs the winning swap. Settlement verifies the exact USDC delivered in the same transaction as the agent’s WETH fee.</p></article>
+        </div>
+        <div className="hero-actions">
+          <Link href="/market" className="button button-yellow button-large">Compare live bids <ArrowUpRight size={17} /></Link>
+          {market.allowedTransaction && <a className="text-action" href={`${EXPLORER}/tx/${market.allowedTransaction}`} target="_blank" rel="noreferrer">Inspect a completed fill <ArrowUpRight size={16} /></a>}
+        </div>
+      </section>
 
       <section className="site-width workflow-section" id="workflow" aria-labelledby="workflow-title">
         <div className="section-head"><div><div className="eyebrow">The workflow</div><h2 id="workflow-title">From shortfall<br />to settlement.</h2></div><p>Follow a reserve that needs 1,750 USDC, from the first balance check through a signed quote and a verified transfer.</p></div>
@@ -115,7 +129,7 @@ export default function LandingPage() {
     </main>
 
     <footer className="site-footer"><div className="site-width footer-inner"><Brand />
-      <nav aria-label="Footer"><a href="#workflow">Workflow</a><a href="#controls">Controls</a><a href="#integrations">Integrations</a><a href="#questions">FAQ</a></nav>
+      <nav aria-label="Footer"><Link href="/market">Fill Market</Link><a href="#workflow">Workflow</a><a href="#controls">Controls</a><a href="#integrations">Integrations</a><a href="#questions">FAQ</a></nav>
       <a href="https://github.com/Nakshatra05/runway-relay" target="_blank" rel="noreferrer" className="text-action"><GitBranch size={15} /> GitHub <ArrowUpRight size={15} /></a>
     </div></footer>
   </div>;
