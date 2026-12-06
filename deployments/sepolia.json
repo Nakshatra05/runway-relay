@@ -1,0 +1,12 @@
+{
+  "treasury": "0xfe8B112a374E88301d968f503894249344e8A63e",
+  "owner": "0x10D0d40d37f06B1a2960E700216207723827F9E2",
+  "broadcaster": "0x36Ae6da9827fB4b43A2655B5363dd1Aa5b875458",
+  "agentName": "runwayrelay.eth",
+  "setupTransaction": "0xe46527bd666e37212c04e402adc1c4cbd9d7a578e8e01efe7070990cf15df690",
+  "allowedTransaction": "0x390492f0aa749d38c6becc13cbb71cd1629ebe4625f1874d51cb6c79846d4e1f",
+  "rejectedTransaction": "0xd1528558b98ebe8ff0c58841a53c63ebe8aa9fce03fa20494af75306d2e38e6b",
+  "guardConfig": "0xc3f0717289c20d151aa6f278260381cc3abd04f1716b6d086272d1070ee2283b",
+  "roleConfig": "0xbe6265d7155a4e33eb69ae276f1cc091555ef57a543a1208d42b1d24e280a41b",
+  "wethApproval": "0x5ec864f2ed24f62830e510f82620e96ade6091654e527e2c20b2493a711ef9c4"
+}

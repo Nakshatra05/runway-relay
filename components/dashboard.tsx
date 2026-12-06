@@ -68,7 +68,7 @@ function ProposalCard({ proposal, deployment, reviewing, onReview, onReject, onA
   reviewing: boolean;
   onReview: () => void;
   onReject: () => void;
-  onApprove: (txHash?: Hex) => void;
+  onApprove: () => void;
   onBroadcast: (approval: PendingApproval) => void;
 }) {
   const settled = proposal.status === 'settled';
@@ -248,15 +248,12 @@ export function Dashboard() {
     finally { setResolving(false); }
   }
 
-  function finishProposal(txHash?: Hex) {
-    if (!proposal || proposal.status !== 'review') return;
-    if (practice) setPracticeBalance(proposal.projected);
-    setProposal({ ...proposal, status: 'settled', txHash });
-    record(newEvent(practice ? 'Practice settlement completed' : 'Top-up settled on Sepolia', `${tokenDisplay(proposal.amountOut)} USDC added to the payroll reserve.`, 'green', txHash));
-    setNotice({ text: practice ? 'Practice reserve funded. No transaction was submitted.' : 'Transaction confirmed and funding verified on Sepolia.' });
-    if (snapshot && !practice) {
-      void readApi<{ snapshot: TreasurySnapshot }>(`/api/treasury?account=${snapshot.account}`).then((result) => setSnapshot(result.snapshot)).catch(() => setNotice({ text: 'Settlement confirmed. Refresh the account balance to see the update.' }));
-    }
+  function finishProposal() {
+    if (!proposal || proposal.network !== 'practice' || proposal.status !== 'review') return;
+    setPracticeBalance(proposal.projected);
+    setProposal({ ...proposal, status: 'settled' });
+    record(newEvent('Practice settlement completed', `${tokenDisplay(proposal.amountOut)} USDC added to the payroll reserve.`, 'green'));
+    setNotice({ text: 'Practice reserve funded. No transaction was submitted.' });
   }
 
   function trackApproval(approval: PendingApproval) {
